@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Boxes,
+  Clock,
   FileSpreadsheet,
   FlaskConical,
   LayoutDashboard,
@@ -24,9 +25,11 @@ import {
   X,
 } from "lucide-react";
 import { signOutAction } from "@/app/login/actions";
+import { NotificationBell } from "@/components/dashboard/expiry/notification-bell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SITE_CONFIG } from "@/lib/constants";
+import type { HeaderAlertSummary } from "@/lib/dashboard/expiry-queries";
 import {
   getMenuForRole,
   type SidebarIconKey,
@@ -43,6 +46,7 @@ const ICONS: Record<SidebarIconKey, React.ComponentType<{ className?: string }>>
     customers: Users,
     doctors: Stethoscope,
     stock: Boxes,
+    expiry: Clock,
     billing: ReceiptText,
     purchases: ShoppingBag,
     returns: RotateCcw,
@@ -174,9 +178,11 @@ function SidebarNav({
 
 export function DashboardShell({
   profile,
+  alertSummary,
   children,
 }: {
   profile: CurrentProfile;
+  alertSummary: HeaderAlertSummary;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -244,6 +250,7 @@ export function DashboardShell({
           </div>
 
           <div className="flex items-center gap-3">
+            <NotificationBell initialSummary={alertSummary} />
             <span className="hidden text-xs text-muted-foreground sm:inline">
               {profile.full_name}
             </span>

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { getHeaderExpiryAlerts } from "@/lib/dashboard/expiry-queries";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 
 export const metadata: Metadata = {
@@ -48,7 +49,13 @@ async function AuthenticatedDashboard({
     redirect("/login");
   }
 
-  return <DashboardShell profile={profile}>{children}</DashboardShell>;
+  const alertSummary = await getHeaderExpiryAlerts();
+
+  return (
+    <DashboardShell profile={profile} alertSummary={alertSummary}>
+      {children}
+    </DashboardShell>
+  );
 }
 
 export default function DashboardLayout({

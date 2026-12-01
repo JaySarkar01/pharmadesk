@@ -64,6 +64,8 @@ export interface InventorySummary {
   lowStockCount: number;
   expiredBatchCount: number;
   expiredUnits: number;
+  expiredStockCost: number;
+  expiredStockMrp: number;
   expiring30Count: number;
   expiring60Count: number;
   expiring90Count: number;
@@ -93,6 +95,7 @@ export async function getInventoryOverview(search?: string): Promise<{
   batchRows: BatchStockRow[];
   lowStockRows: ProductStockRow[];
   expiryRows: BatchStockRow[];
+  expiredBatches: BatchStockRow[];
   adjustments: StockAdjustmentWithProduct[];
   summary: InventorySummary;
 }> {
@@ -268,6 +271,10 @@ export async function getInventoryOverview(search?: string): Promise<{
     lowStockCount: lowStockAll.length,
     expiredBatchCount: expiredBatches.length,
     expiredUnits: expiredBatches.reduce((s, b) => s + b.qty_available, 0),
+    expiredStockCost: r2(
+      expiredBatches.reduce((s, b) => s + b.value_cost, 0)
+    ),
+    expiredStockMrp: r2(expiredBatches.reduce((s, b) => s + b.value_mrp, 0)),
     expiring30Count: exp30.length,
     expiring60Count: exp60.length,
     expiring90Count: exp90.length,
@@ -330,6 +337,7 @@ export async function getInventoryOverview(search?: string): Promise<{
     batchRows,
     lowStockRows,
     expiryRows,
+    expiredBatches,
     adjustments,
     summary,
   };

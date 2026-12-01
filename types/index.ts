@@ -374,6 +374,45 @@ export interface Expense {
   created_at: string;
 }
 
+export type ExpiryAlertTier = "expired" | "30d" | "60d" | "90d";
+
+export interface ExpiryAlert {
+  id: string;
+  store_id: string;
+  batch_id: string;
+  product_id: string;
+  alert_tier: ExpiryAlertTier;
+  expiry_date: string;
+  qty_available: number;
+  value_cost: number;
+  is_read: boolean;
+  read_at: string | null;
+  resolved_at: string | null;
+  alert_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ExpiryReturnStatus = "draft" | "sent" | "credited" | "cancelled";
+
+export interface ExpiryReturn {
+  id: string;
+  store_id: string;
+  return_note_no: string;
+  supplier_id: string;
+  status: ExpiryReturnStatus;
+  sent_date: string;
+  credited_date: string | null;
+  settlement_mode: string;
+  purchase_return_ids: string[];
+  purchase_return_nos: string[];
+  total_value_at_risk: number;
+  notes: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DayClosing {
   id: string;
   store_id: string;

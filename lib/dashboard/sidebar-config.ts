@@ -8,6 +8,7 @@ export type SidebarIconKey =
   | "customers"
   | "doctors"
   | "stock"
+  | "expiry"
   | "billing"
   | "purchases"
   | "returns"
@@ -96,6 +97,12 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
         href: "/dashboard/stock",
         icon: "stock",
         roles: ["owner", "pharmacist"],
+      },
+      {
+        label: "Expiry & Returns",
+        href: "/dashboard/expiry",
+        icon: "expiry",
+        roles: ["owner", "pharmacist", "cashier"],
       },
       {
         label: "Purchases",

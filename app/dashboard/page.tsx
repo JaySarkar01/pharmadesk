@@ -14,6 +14,7 @@ import {
   Truck,
   Users,
 } from "lucide-react";
+import { DeadStockPanel } from "@/components/dashboard/stock/dead-stock-panel";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/card";
 import { getInventoryOverview } from "@/lib/dashboard/inventory-queries";
 import { formatInr } from "@/lib/dashboard/ledger-utils";
+import { getCurrentProfile } from "@/lib/supabase/profile";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
@@ -65,9 +67,10 @@ async function getOverviewCounts() {
 }
 
 async function OverviewStats() {
-  const [counts, inventory] = await Promise.all([
+  const [counts, inventory, profile] = await Promise.all([
     getOverviewCounts(),
     getInventoryOverview(),
+    getCurrentProfile(),
   ]);
   const inv = inventory.summary;
 
@@ -93,14 +96,14 @@ async function OverviewStats() {
       bg: inv.lowStockCount > 0 ? "bg-amber-50" : "bg-muted",
     },
     {
-      label: "Expired Batches",
-      value: `${inv.expiredBatchCount}`,
+      label: "Dead / Expired Stock",
+      value: formatInr(inv.expiredStockCost),
       subtitle:
         inv.expiredUnits > 0
-          ? `${inv.expiredUnits} units blocked from billing`
-          : "No expired stock on shelf",
+          ? `${inv.expiredUnits} units across ${inv.expiredBatchCount} batches · MRP ${formatInr(inv.expiredStockMrp)}`
+          : "No dead/expired stock on shelf",
       href: "/dashboard/stock?tab=expiry&window=expired",
-      cta: "Review expired",
+      cta: "Review & write off",
       icon: Skull,
       color: inv.expiredBatchCount > 0 ? "text-red-600" : "text-muted-foreground",
       bg: inv.expiredBatchCount > 0 ? "bg-red-50" : "bg-muted",
@@ -109,8 +112,8 @@ async function OverviewStats() {
       label: "Expiring Soon (≤ 90d)",
       value: `${inv.expiringTotal90Count}`,
       subtitle: `≤30d: ${inv.expiring30Count} · ≤60d: ${inv.expiring60Count} · ≤90d: ${inv.expiring90Count}`,
-      href: "/dashboard/stock?tab=expiry&window=90",
-      cta: "View expiry list",
+      href: "/dashboard/expiry",
+      cta: "Open expiry center",
       icon: Clock,
       color:
         inv.expiring30Count > 0
@@ -191,6 +194,16 @@ async function OverviewStats() {
           ))}
         </div>
       </div>
+
+      {/* Dead / Expired Stock One-Click Write-Off */}
+      {inventory.expiredBatches.length > 0 && (
+        <DeadStockPanel
+          expiredBatches={inventory.expiredBatches}
+          deadStockCost={inv.expiredStockCost}
+          deadStockMrp={inv.expiredStockMrp}
+          role={profile?.role ?? "cashier"}
+        />
+      )}
 
       {/* Store Master Counts */}
       <div className="space-y-2">
