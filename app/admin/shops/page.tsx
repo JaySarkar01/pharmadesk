@@ -38,7 +38,7 @@ async function ShopsContent({
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
             name="search"
-            placeholder="Search by shop name…"
+            placeholder="Search by shop name, city, owner, mobile…"
             defaultValue={search}
             className="pl-9"
           />
@@ -58,23 +58,50 @@ async function ShopsContent({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Shop Name</TableHead>
+                <TableHead>Shop &amp; Location</TableHead>
                 <TableHead className="hidden md:table-cell">
-                  Owner Email
+                  Owner &amp; Contact
+                </TableHead>
+                <TableHead className="hidden lg:table-cell">
+                  GSTIN / DL
                 </TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="hidden sm:table-cell">Plan</TableHead>
-                <TableHead className="hidden lg:table-cell">Approved</TableHead>
-                <TableHead className="hidden sm:table-cell">Created</TableHead>
+                <TableHead className="hidden xl:table-cell">Users</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {stores.map((store) => (
                 <TableRow key={store.id}>
-                  <TableCell className="font-medium">{store.name}</TableCell>
+                  <TableCell>
+                    <div className="font-medium">{store.name}</div>
+                    {(store.city || store.state) && (
+                      <div className="text-xs text-muted-foreground">
+                        {[store.city, store.state].filter(Boolean).join(", ")}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="hidden text-xs md:table-cell">
-                    {store.owner_email ?? "—"}
+                    {store.owner_name && (
+                      <div className="font-medium text-foreground">
+                        {store.owner_name}
+                      </div>
+                    )}
+                    <div className="text-muted-foreground">
+                      {store.owner_email ?? "—"}
+                    </div>
+                    {store.mobile && (
+                      <div className="text-muted-foreground">{store.mobile}</div>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden font-mono text-[11px] lg:table-cell">
+                    <div>{store.gstin || "No GSTIN"}</div>
+                    {store.drug_license_no && (
+                      <div className="text-muted-foreground">
+                        DL: {store.drug_license_no}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -87,32 +114,11 @@ async function ShopsContent({
                   <TableCell className="hidden text-xs sm:table-cell">
                     {store.plan}
                   </TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">
-                    {store.approved_at
-                      ? new Date(store.approved_at).toLocaleDateString(
-                          "en-IN",
-                          {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          }
-                        )
-                      : "—"}
-                  </TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
-                    {new Date(store.created_at).toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })}
+                  <TableCell className="hidden text-xs text-muted-foreground xl:table-cell">
+                    {store.users.length}
                   </TableCell>
                   <TableCell className="text-right">
-                    <ShopActions
-                      storeId={store.id}
-                      storeName={store.name}
-                      status={store.status}
-                      plan={store.plan}
-                    />
+                    <ShopActions store={store} />
                   </TableCell>
                 </TableRow>
               ))}

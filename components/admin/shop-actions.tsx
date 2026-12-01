@@ -1,14 +1,23 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Copy, Loader2, MoreHorizontal, Pause, Play, RotateCcw, Trash2 } from "lucide-react";
 import {
+  KeyRound,
+  Loader2,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Play,
+  Trash2,
+} from "lucide-react";
+import {
+  type AdminActionResult,
   reactivateStoreAction,
-  resetOwnerPasswordAction,
   softDeleteStoreAction,
   suspendStoreAction,
 } from "@/app/admin/actions";
-import type { AdminActionResult } from "@/app/admin/actions";
+import { EditStoreDialog } from "@/components/admin/edit-store-dialog";
+import { ResetPasswordDialog } from "@/components/admin/reset-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,11 +27,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { StoreRow } from "@/lib/admin/queries";
 
-type ActionType = "suspend" | "reactivate" | "resetPassword" | "softDelete";
+type LifecycleAction = "suspend" | "reactivate" | "softDelete";
 
 const ACTION_CONFIG: Record<
-  ActionType,
+  LifecycleAction,
   {
     title: string;
     description: string;
@@ -43,13 +53,6 @@ const ACTION_CONFIG: Record<
     confirmLabel: "Reactivate",
     variant: "default",
   },
-  resetPassword: {
-    title: "Reset Owner Password",
-    description:
-      "A new temporary password will be generated. The owner will need to log in with it.",
-    confirmLabel: "Reset Password",
-    variant: "default",
-  },
   softDelete: {
     title: "Delete Store",
     description:
@@ -60,36 +63,26 @@ const ACTION_CONFIG: Record<
 };
 
 const ACTION_FN: Record<
-  ActionType,
+  LifecycleAction,
   (storeId: string) => Promise<AdminActionResult>
 > = {
   suspend: suspendStoreAction,
   reactivate: reactivateStoreAction,
-  resetPassword: resetOwnerPasswordAction,
   softDelete: softDeleteStoreAction,
 };
 
-export function ShopActions({
-  storeId,
-  storeName,
-  status,
-  plan,
-}: {
-  storeId: string;
-  storeName: string;
-  status: string;
-  plan: string;
-}) {
-  const [action, setAction] = useState<ActionType | null>(null);
+export function ShopActions({ store }: { store: StoreRow }) {
+  const [editOpen, setEditOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [action, setAction] = useState<LifecycleAction | null>(null);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<AdminActionResult | null>(null);
-  const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   function handleConfirm() {
     if (!action) return;
     startTransition(async () => {
-      const res = await ACTION_FN[action](storeId);
+      const res = await ACTION_FN[action](store.id);
       setResult(res);
     });
   }
@@ -98,28 +91,37 @@ export function ShopActions({
     setAction(null);
     setTimeout(() => {
       setResult(null);
-      setCopied(false);
     }, 200);
   }
 
-  function handleCopy() {
-    if (result?.tempPassword) {
-      navigator.clipboard.writeText(result.tempPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  const isDeleted = plan === "deleted";
-  const isSuspended = status === "suspended";
-  const isActive = status === "active";
-
+  const isDeleted = store.plan === "deleted";
+  const isSuspended = store.status === "suspended";
+  const isActive = store.status === "active";
   const config = action ? ACTION_CONFIG[action] : null;
 
   return (
     <>
-      {/* Inline action buttons */}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center justify-end gap-1">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1 text-xs"
+          onClick={() => setEditOpen(true)}
+        >
+          <Pencil className="size-3" />
+          Edit
+        </Button>
+
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1 text-xs"
+          onClick={() => setResetOpen(true)}
+        >
+          <KeyRound className="size-3" />
+          <span className="hidden sm:inline">Password</span>
+        </Button>
+
         {isActive && (
           <Button
             size="sm"
@@ -128,7 +130,7 @@ export function ShopActions({
             onClick={() => setAction("suspend")}
           >
             <Pause className="size-3" />
-            Suspend
+            <span className="hidden lg:inline">Suspend</span>
           </Button>
         )}
         {isSuspended && !isDeleted && (
@@ -139,39 +141,28 @@ export function ShopActions({
             onClick={() => setAction("reactivate")}
           >
             <Play className="size-3" />
-            Reactivate
+            <span className="hidden lg:inline">Reactivate</span>
           </Button>
         )}
 
-        {/* More actions dropdown via simple toggle */}
-        <div className="relative">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 w-7 p-0"
-            onClick={() => setMenuOpen((v) => !v)}
-          >
-            <MoreHorizontal className="size-4" />
-          </Button>
-          {menuOpen && (
-            <>
-              {/* Backdrop */}
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setMenuOpen(false)}
-              />
-              <div className="absolute right-0 z-50 mt-1 w-44 rounded-md border bg-background p-1 shadow-md">
-                <button
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-accent"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setAction("resetPassword");
-                  }}
-                >
-                  <RotateCcw className="size-3" />
-                  Reset Owner Password
-                </button>
-                {!isDeleted && (
+        {!isDeleted && (
+          <div className="relative">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 w-7 p-0"
+              aria-label="More shop actions"
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+            {menuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMenuOpen(false)}
+                />
+                <div className="absolute right-0 z-50 mt-1 w-40 rounded-md border bg-background p-1 shadow-md">
                   <button
                     className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-red-600 hover:bg-accent"
                     onClick={() => {
@@ -182,14 +173,28 @@ export function ShopActions({
                     <Trash2 className="size-3" />
                     Soft Delete
                   </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Confirmation dialog */}
+      <EditStoreDialog
+        key={`${store.id}-${store.updated_at}`}
+        store={store}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+      />
+
+      <ResetPasswordDialog
+        key={`pw-${store.id}-${store.users.length}`}
+        store={store}
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+      />
+
+      {/* Lifecycle confirmation dialog */}
       <Dialog open={!!action} onOpenChange={(v) => !v && handleClose()}>
         <DialogContent className="sm:max-w-md">
           {!result && config ? (
@@ -199,7 +204,7 @@ export function ShopActions({
                 <DialogDescription>
                   {config.description}
                   <br />
-                  <strong>{storeName}</strong>
+                  <strong>{store.name}</strong>
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="gap-2 sm:gap-0">
@@ -228,24 +233,6 @@ export function ShopActions({
                 <DialogTitle className="text-emerald-600">Success</DialogTitle>
                 <DialogDescription>{result.message}</DialogDescription>
               </DialogHeader>
-              {result.tempPassword && (
-                <div className="rounded-lg border border-dashed p-4">
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">
-                    New Temporary Password (copy before closing)
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <code className="rounded bg-muted px-2 py-1 text-sm font-semibold">
-                      {result.tempPassword}
-                    </code>
-                    <Button size="icon" variant="ghost" onClick={handleCopy}>
-                      <Copy className="size-3.5" />
-                    </Button>
-                    {copied && (
-                      <span className="text-xs text-emerald-600">Copied!</span>
-                    )}
-                  </div>
-                </div>
-              )}
               <DialogFooter>
                 <Button onClick={handleClose}>Done</Button>
               </DialogFooter>

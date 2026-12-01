@@ -262,6 +262,38 @@ async function getStorePrintHeader(
     drug_license_no: "",
   };
 
+  try {
+    const supabase = await createClient();
+    const { data: storeRow } = await supabase
+      .from("stores")
+      .select("name, address, city, state, mobile, gstin, drug_license_no")
+      .eq("id", storeId)
+      .maybeSingle();
+
+    if (storeRow) {
+      const formattedAddress = [storeRow.address, storeRow.city, storeRow.state]
+        .filter(Boolean)
+        .join(", ");
+      const hasDetails =
+        Boolean(formattedAddress) ||
+        Boolean(storeRow.mobile) ||
+        Boolean(storeRow.gstin) ||
+        Boolean(storeRow.drug_license_no);
+
+      if (hasDetails) {
+        return {
+          name: storeRow.name || fallbackStoreName,
+          address: formattedAddress,
+          mobile: storeRow.mobile || "",
+          gstin: storeRow.gstin || "",
+          drug_license_no: storeRow.drug_license_no || "",
+        };
+      }
+    }
+  } catch {
+    // Fall back to shop_requests lookup below
+  }
+
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return base;
   }

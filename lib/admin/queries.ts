@@ -72,15 +72,31 @@ export async function getShopRequests(
 }
 
 // ── Stores (Shops) ──
+export interface StoreUserRow {
+  id: string;
+  full_name: string;
+  email: string;
+  role: "owner" | "pharmacist" | "cashier";
+}
+
 export interface StoreRow {
   id: string;
   name: string;
   status: string;
   plan: string;
+  owner_name: string;
+  mobile: string;
+  email: string;
+  address: string;
+  city: string;
+  state: string;
+  gstin: string;
+  drug_license_no: string;
   approved_at: string | null;
   created_at: string;
   updated_at: string;
   owner_email?: string;
+  users: StoreUserRow[];
 }
 
 export async function getStores(search?: string): Promise<StoreRow[]> {
@@ -91,7 +107,10 @@ export async function getStores(search?: string): Promise<StoreRow[]> {
     .order("created_at", { ascending: false });
 
   if (search && search.trim().length > 0) {
-    query = query.ilike("name", `%${search.trim()}%`);
+    const q = search.trim().replace(/[%_\\]/g, "\\$&");
+    query = query.or(
+      `name.ilike.%${q}%,city.ilike.%${q}%,mobile.ilike.%${q}%,owner_name.ilike.%${q}%`
+    );
   }
 
   const { data: stores, error } = await query;
@@ -105,39 +124,75 @@ export async function getStores(search?: string): Promise<StoreRow[]> {
   const storeIds = stores.map((s) => s.id);
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("store_id, id")
+    .select("id, store_id, role, full_name")
     .in("store_id", storeIds)
-    .eq("role", "owner");
+    .order("created_at", { ascending: true });
 
-  const ownerUserIds = (profiles ?? []).reduce(
-    (acc, p) => {
-      if (!acc[p.store_id]) acc[p.store_id] = p.id;
-      return acc;
-    },
-    {} as Record<string, string>
-  );
-
-  const userIds = Object.values(ownerUserIds);
+  const allUserIds = new Set((profiles ?? []).map((p) => p.id));
   const emailMap: Record<string, string> = {};
 
-  if (userIds.length > 0) {
+  if (allUserIds.size > 0) {
     const {
       data: { users },
     } = await supabase.auth.admin.listUsers({ perPage: 1000 });
 
     for (const u of users ?? []) {
-      if (userIds.includes(u.id) && u.email) {
+      if (allUserIds.has(u.id) && u.email) {
         emailMap[u.id] = u.email;
       }
     }
   }
 
-  return stores.map((s) => ({
-    ...(s as StoreRow),
-    owner_email: ownerUserIds[s.id]
-      ? emailMap[ownerUserIds[s.id]] ?? undefined
-      : undefined,
-  }));
+  const usersByStore = new Map<string, StoreUserRow[]>();
+  const ownerEmailByStore = new Map<string, string>();
+
+  for (const p of profiles ?? []) {
+    const email = emailMap[p.id] ?? "";
+    const row: StoreUserRow = {
+      id: p.id,
+      full_name: p.full_name || email || "Store User",
+      email,
+      role: p.role as "owner" | "pharmacist" | "cashier",
+    };
+    const list = usersByStore.get(p.store_id) ?? [];
+    list.push(row);
+    usersByStore.set(p.store_id, list);
+
+    if (p.role === "owner" && !ownerEmailByStore.has(p.store_id) && email) {
+      ownerEmailByStore.set(p.store_id, email);
+    }
+  }
+
+  const ROLE_ORDER: Record<StoreUserRow["role"], number> = {
+    owner: 0,
+    pharmacist: 1,
+    cashier: 2,
+  };
+
+  return stores.map((s) => {
+    const storeUsers = (usersByStore.get(s.id) ?? []).sort(
+      (a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]
+    );
+    return {
+      id: String(s.id),
+      name: String(s.name),
+      status: String(s.status),
+      plan: String(s.plan),
+      owner_name: String(s.owner_name ?? ""),
+      mobile: String(s.mobile ?? ""),
+      email: String(s.email ?? ""),
+      address: String(s.address ?? ""),
+      city: String(s.city ?? ""),
+      state: String(s.state ?? ""),
+      gstin: String(s.gstin ?? ""),
+      drug_license_no: String(s.drug_license_no ?? ""),
+      approved_at: s.approved_at ? String(s.approved_at) : null,
+      created_at: String(s.created_at),
+      updated_at: String(s.updated_at),
+      owner_email: ownerEmailByStore.get(s.id) || String(s.email ?? "") || undefined,
+      users: storeUsers,
+    };
+  });
 }
 
 // ── Audit Log ──
