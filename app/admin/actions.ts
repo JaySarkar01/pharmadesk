@@ -497,7 +497,11 @@ export async function resetStoreUserPasswordAction(
     const h = await headers();
     const proto = h.get("x-forwarded-proto") ?? "http";
     const host = h.get("x-forwarded-host") ?? h.get("host");
-    const origin = host ? `${proto}://${host}` : process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    const origin = host
+      ? `${proto}://${host}`
+      : (process.env.NEXT_PUBLIC_APP_URL ??
+          process.env.NEXT_PUBLIC_SITE_URL ??
+          "http://localhost:3000");
 
     const { data: linkData, error: linkErr } =
       await supabase.auth.admin.generateLink({

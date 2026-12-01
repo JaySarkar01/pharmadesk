@@ -1,7 +1,10 @@
 import "server-only";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { todayIstIso } from "@/lib/utils";
 import type { DayClosing, Expense, ExpenseCategory, ExpensePaymentMode } from "@/types";
+
+export { todayIstIso };
 
 export interface DailyCashbookSummary {
   date: string;
@@ -14,13 +17,29 @@ export interface DailyCashbookSummary {
   bank_sales: number;
   credit_bills: number;
   customer_receipts_cash: number;
+  customer_receipts_upi: number;
+  customer_receipts_card: number;
+  customer_receipts_bank: number;
   customer_receipts_digital: number;
   purchase_return_cash: number;
+  purchase_return_upi: number;
+  purchase_return_card: number;
+  purchase_return_bank: number;
+  purchase_return_digital: number;
   sales_refunds_cash: number;
+  sales_refunds_upi: number;
+  sales_refunds_card: number;
+  sales_refunds_bank: number;
   sales_refunds_digital: number;
   supplier_payments_cash: number;
+  supplier_payments_upi: number;
+  supplier_payments_card: number;
+  supplier_payments_bank: number;
   supplier_payments_digital: number;
   cash_expenses: number;
+  expenses_upi: number;
+  expenses_card: number;
+  expenses_bank: number;
   digital_expenses: number;
   cash_inflows: number;
   cash_outflows: number;
@@ -56,11 +75,6 @@ export interface CashbookEntryRow {
   inflow: number;
   outflow: number;
   sort_ts: string;
-}
-
-export function todayIstIso(): string {
-  const istMs = Date.now() + 330 * 60 * 1000;
-  return new Date(istMs).toISOString().slice(0, 10);
 }
 
 function formatIstTime(isoTs: string): string {
@@ -142,13 +156,29 @@ export async function getDailyCashbookPageData(dateParam?: string): Promise<{
     bank_sales: Number(rawSummary.bank_sales ?? 0),
     credit_bills: Number(rawSummary.credit_bills ?? 0),
     customer_receipts_cash: Number(rawSummary.customer_receipts_cash ?? 0),
+    customer_receipts_upi: Number(rawSummary.customer_receipts_upi ?? 0),
+    customer_receipts_card: Number(rawSummary.customer_receipts_card ?? 0),
+    customer_receipts_bank: Number(rawSummary.customer_receipts_bank ?? 0),
     customer_receipts_digital: Number(rawSummary.customer_receipts_digital ?? 0),
     purchase_return_cash: Number(rawSummary.purchase_return_cash ?? 0),
+    purchase_return_upi: Number(rawSummary.purchase_return_upi ?? 0),
+    purchase_return_card: Number(rawSummary.purchase_return_card ?? 0),
+    purchase_return_bank: Number(rawSummary.purchase_return_bank ?? 0),
+    purchase_return_digital: Number(rawSummary.purchase_return_digital ?? 0),
     sales_refunds_cash: Number(rawSummary.sales_refunds_cash ?? 0),
+    sales_refunds_upi: Number(rawSummary.sales_refunds_upi ?? 0),
+    sales_refunds_card: Number(rawSummary.sales_refunds_card ?? 0),
+    sales_refunds_bank: Number(rawSummary.sales_refunds_bank ?? 0),
     sales_refunds_digital: Number(rawSummary.sales_refunds_digital ?? 0),
     supplier_payments_cash: Number(rawSummary.supplier_payments_cash ?? 0),
+    supplier_payments_upi: Number(rawSummary.supplier_payments_upi ?? 0),
+    supplier_payments_card: Number(rawSummary.supplier_payments_card ?? 0),
+    supplier_payments_bank: Number(rawSummary.supplier_payments_bank ?? 0),
     supplier_payments_digital: Number(rawSummary.supplier_payments_digital ?? 0),
     cash_expenses: Number(rawSummary.cash_expenses ?? 0),
+    expenses_upi: Number(rawSummary.expenses_upi ?? 0),
+    expenses_card: Number(rawSummary.expenses_card ?? 0),
+    expenses_bank: Number(rawSummary.expenses_bank ?? 0),
     digital_expenses: Number(rawSummary.digital_expenses ?? 0),
     cash_inflows: Number(rawSummary.cash_inflows ?? 0),
     cash_outflows: Number(rawSummary.cash_outflows ?? 0),
@@ -197,7 +227,9 @@ export async function getDailyCashbookPageData(dateParam?: string): Promise<{
         ? saleObj?.payment_mode && saleObj.payment_mode !== "Credit"
           ? saleObj.payment_mode
           : "Cash"
-        : row.payment_mode;
+        : row.payment_mode === "Credit"
+          ? "Cash"
+          : row.payment_mode;
 
     entries.push({
       id: `sp-${row.id}`,

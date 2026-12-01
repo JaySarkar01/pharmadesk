@@ -28,7 +28,7 @@ async function CashbookContent({
 
   return (
     <CashbookView
-      key={`${data.date}-${data.summary.closing?.closed_at ?? "open"}`}
+      key={data.date}
       date={data.date}
       todayDate={todayIstIso()}
       storeName={profile.store_name}

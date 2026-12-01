@@ -116,7 +116,7 @@ export function CsvImportForm() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const text = await file.text();
+    const text = (await file.text()).replace(/^\uFEFF/, "");
     const matrix = parseCsvLines(text);
     if (matrix.length < 2) {
       setError("CSV file must include a header row and at least one product row.");

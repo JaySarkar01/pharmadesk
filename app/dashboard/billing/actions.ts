@@ -54,6 +54,9 @@ export async function createBillAction(
 
   revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard/bills");
+  revalidatePath("/dashboard/stock");
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   if (data.customer_id) {
     revalidatePath(`/dashboard/customers/${data.customer_id}`);
     revalidatePath("/dashboard/customers");
@@ -114,6 +117,9 @@ export async function amendBillAction(
   revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard/bills");
   revalidatePath(`/dashboard/bills/${originalSaleId}`);
+  revalidatePath("/dashboard/stock");
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard/customers");
   revalidatePath("/dashboard");
 
@@ -157,6 +163,9 @@ export async function cancelBillAction(
   revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard/bills");
   revalidatePath(`/dashboard/bills/${saleId}`);
+  revalidatePath("/dashboard/stock");
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard/customers");
   revalidatePath("/dashboard");
 

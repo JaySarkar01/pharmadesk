@@ -7,7 +7,7 @@ import { PurchaseForm } from "@/components/dashboard/purchases/purchase-form";
 import { buttonVariants } from "@/components/ui/button";
 import { getPurchaseFormOptions } from "@/lib/dashboard/purchase-queries";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { cn } from "@/lib/utils";
+import { addDaysToIso, cn, todayIstIso } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "New Purchase Entry",
@@ -22,11 +22,8 @@ async function NewPurchaseContent() {
 
   const { suppliers, products } = await getPurchaseFormOptions();
 
-  const now = new Date();
-  const todayIso = now.toISOString().slice(0, 10);
-  const nextYear = new Date(now);
-  nextYear.setFullYear(now.getFullYear() + 1);
-  const defaultExpiryIso = nextYear.toISOString().slice(0, 10);
+  const todayIso = todayIstIso();
+  const defaultExpiryIso = addDaysToIso(todayIso, 365);
 
   return (
     <PurchaseForm

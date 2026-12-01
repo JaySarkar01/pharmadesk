@@ -2,6 +2,7 @@ import "server-only";
 import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { todayIstIso } from "@/lib/utils";
 import type { BillingProductOption } from "@/lib/validations/billing";
 import type {
   ProductUnit,
@@ -65,6 +66,7 @@ export interface AmendSeedData {
   doctorId: string | null;
   paymentMode: SalePaymentMode;
   discountPercent: number;
+  totalAmount: number;
   paidAmount: number;
   notes: string;
   items: Array<{
@@ -72,12 +74,6 @@ export interface AmendSeedData {
     strips: number;
     tabs: number;
   }>;
-}
-
-function todayIstIso(): string {
-  const now = new Date();
-  const istMs = now.getTime() + 330 * 60 * 1000;
-  return new Date(istMs).toISOString().slice(0, 10);
 }
 
 export async function getBillingBootstrapData(): Promise<{
@@ -471,6 +467,7 @@ export async function getBillForAmend(
     doctorId: sale.doctor_id,
     paymentMode: sale.payment_mode as SalePaymentMode,
     discountPercent: Number(sale.discount_percent),
+    totalAmount: Number(sale.total_amount),
     paidAmount: Number(sale.paid_amount),
     notes: sale.notes || "",
     items,

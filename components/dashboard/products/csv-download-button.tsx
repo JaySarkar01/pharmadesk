@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { todayIstIso } from "@/lib/utils";
 import type { Product } from "@/types";
 
 function escapeCsvCell(value: string | number | boolean): string {
@@ -53,7 +54,7 @@ export function CsvDownloadButton({ products }: { products: Product[] }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `pharmadesk-products-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `pharmadesk-products-${todayIstIso()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

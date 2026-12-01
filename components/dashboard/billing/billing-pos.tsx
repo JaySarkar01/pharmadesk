@@ -104,9 +104,13 @@ export function BillingPos({
       : []
   );
 
-  // Manual override tracking for Cash Received
+  // Manual override tracking for Cash Received (preserve partial payments when amending)
   const [cashEditedManually, setCashEditedManually] = useState<boolean>(
-    Boolean(amendSeed)
+    Boolean(
+      amendSeed &&
+        amendSeed.paymentMode !== "Credit" &&
+        amendSeed.paidAmount < amendSeed.totalAmount
+    )
   );
   const [cashReceivedInput, setCashReceivedInput] = useState<number>(
     amendSeed?.paidAmount ?? 0

@@ -20,7 +20,7 @@ import {
   getPartyLedger,
 } from "@/lib/dashboard/party-queries";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { cn } from "@/lib/utils";
+import { cn, todayIstIso } from "@/lib/utils";
 import type { PartyType } from "@/types";
 
 function partyMeta(partyType: PartyType) {
@@ -267,8 +267,8 @@ async function PartyLedgerContent({
   const data = await getPartyLedger(partyType, id);
   if (!data) notFound();
 
-  // Compute today's ISO date after async request-bound DB work
-  const todayIso = new Date().toISOString().slice(0, 10);
+  // Compute today's IST date after async request-bound DB work
+  const todayIso = todayIstIso();
 
   return (
     <PartyLedgerView

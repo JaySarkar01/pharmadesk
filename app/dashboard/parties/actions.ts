@@ -197,6 +197,8 @@ export async function createLedgerEntryAction(
   const base = basePathFor(partyType);
   revalidatePath(base);
   revalidatePath(`${base}/${partyId}`);
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   return { ok: true, message: "Ledger entry recorded." };
 }
 
@@ -233,5 +235,7 @@ export async function deleteLedgerEntryAction(
   const base = basePathFor(partyType);
   revalidatePath(base);
   revalidatePath(`${base}/${partyId}`);
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   return { ok: true, message: "Ledger entry deleted." };
 }

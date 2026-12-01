@@ -1,6 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { todayIstIso } from "@/lib/utils";
 import type {
   ProductSchedule,
   ProductUnit,
@@ -67,12 +68,6 @@ export interface InventorySummary {
   expiring60Count: number;
   expiring90Count: number;
   expiringTotal90Count: number;
-}
-
-function todayIstIso(): string {
-  const now = new Date();
-  const istMs = now.getTime() + 330 * 60 * 1000;
-  return new Date(istMs).toISOString().slice(0, 10);
 }
 
 function daysBetweenIso(fromIso: string, toIso: string): number {

@@ -68,6 +68,9 @@ export async function createPurchaseAction(
       : undefined;
 
   revalidatePath("/dashboard/purchases");
+  revalidatePath("/dashboard/stock");
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   revalidatePath(`/dashboard/suppliers/${data.supplier_id}`);
   revalidatePath("/dashboard/suppliers");
   revalidatePath("/dashboard");
@@ -122,6 +125,8 @@ export async function recordSupplierPaymentAction(
   if (data.purchase_id) {
     revalidatePath(`/dashboard/purchases/${data.purchase_id}`);
   }
+  revalidatePath("/dashboard/cashbook");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard/suppliers");
   revalidatePath(`/dashboard/suppliers/${data.supplier_id}`);
 

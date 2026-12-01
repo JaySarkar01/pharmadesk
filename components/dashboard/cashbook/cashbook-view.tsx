@@ -103,18 +103,25 @@ export function CashbookView({
   const [expRefNo, setExpRefNo] = useState("");
   const [expNotes, setExpNotes] = useState("");
 
-  // Day Closing Form State
-  const [openingCashInput, setOpeningCashInput] = useState(
-    String(summary.opening_cash)
-  );
-  const [physicalCashInput, setPhysicalCashInput] = useState(
-    summary.closing
+  // Day Closing Form State (derived until manually edited so expense/sale updates stay live)
+  const [openingCashEdited, setOpeningCashEdited] = useState(false);
+  const [openingCashDraft, setOpeningCashDraft] = useState("");
+  const [physicalCashEdited, setPhysicalCashEdited] = useState(false);
+  const [physicalCashDraft, setPhysicalCashDraft] = useState("");
+  const [closingNotesEdited, setClosingNotesEdited] = useState(false);
+  const [closingNotesDraft, setClosingNotesDraft] = useState("");
+
+  const openingCashInput = openingCashEdited
+    ? openingCashDraft
+    : String(summary.opening_cash);
+  const physicalCashInput = physicalCashEdited
+    ? physicalCashDraft
+    : summary.closing
       ? String(summary.closing.physical_cash_counted)
-      : String(Math.max(0, summary.expected_closing_cash))
-  );
-  const [closingNotes, setClosingNotes] = useState(
-    summary.closing?.notes ?? ""
-  );
+      : String(Math.max(0, summary.expected_closing_cash));
+  const closingNotes = closingNotesEdited
+    ? closingNotesDraft
+    : (summary.closing?.notes ?? "");
 
   const canCloseDay = userRole === "owner" || userRole === "pharmacist";
   const canSubmitClose =
@@ -212,6 +219,9 @@ export function CashbookView({
         });
         return;
       }
+      setOpeningCashEdited(false);
+      setPhysicalCashEdited(false);
+      setClosingNotesEdited(false);
       setFeedback({
         type: "success",
         text: res.message ?? "Day closed cleanly.",
@@ -448,7 +458,7 @@ export function CashbookView({
                   <TableRow>
                     <TableHead>Head</TableHead>
                     <TableHead className="text-right">Cash</TableHead>
-                    <TableHead className="text-right">UPI / Digital</TableHead>
+                    <TableHead className="text-right">UPI</TableHead>
                     <TableHead className="text-right">Card</TableHead>
                     <TableHead className="text-right">Bank</TableHead>
                     <TableHead className="text-right">Total</TableHead>
@@ -502,15 +512,26 @@ export function CashbookView({
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatInr(summary.customer_receipts_digital)}
+                      {formatInr(
+                        summary.customer_receipts_upi + summary.purchase_return_upi
+                      )}
                     </TableCell>
-                    <TableCell className="text-right text-muted-foreground">₹0.00</TableCell>
-                    <TableCell className="text-right text-muted-foreground">₹0.00</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatInr(
+                        summary.customer_receipts_card + summary.purchase_return_card
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatInr(
+                        summary.customer_receipts_bank + summary.purchase_return_bank
+                      )}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatInr(
                         summary.customer_receipts_cash +
                           summary.purchase_return_cash +
-                          summary.customer_receipts_digital
+                          summary.customer_receipts_digital +
+                          summary.purchase_return_digital
                       )}
                     </TableCell>
                   </TableRow>
@@ -522,10 +543,14 @@ export function CashbookView({
                       -{formatInr(summary.sales_refunds_cash)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-rose-700">
-                      -{formatInr(summary.sales_refunds_digital)}
+                      -{formatInr(summary.sales_refunds_upi)}
                     </TableCell>
-                    <TableCell className="text-right text-muted-foreground">-</TableCell>
-                    <TableCell className="text-right text-muted-foreground">-</TableCell>
+                    <TableCell className="text-right tabular-nums text-rose-700">
+                      -{formatInr(summary.sales_refunds_card)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-rose-700">
+                      -{formatInr(summary.sales_refunds_bank)}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums text-rose-700">
                       -{formatInr(summary.sales_refunds_cash + summary.sales_refunds_digital)}
                     </TableCell>
@@ -538,10 +563,14 @@ export function CashbookView({
                       -{formatInr(summary.supplier_payments_cash + summary.cash_expenses)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-rose-700">
-                      -{formatInr(summary.supplier_payments_digital + summary.digital_expenses)}
+                      -{formatInr(summary.supplier_payments_upi + summary.expenses_upi)}
                     </TableCell>
-                    <TableCell className="text-right text-muted-foreground">-</TableCell>
-                    <TableCell className="text-right text-muted-foreground">-</TableCell>
+                    <TableCell className="text-right tabular-nums text-rose-700">
+                      -{formatInr(summary.supplier_payments_card + summary.expenses_card)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-rose-700">
+                      -{formatInr(summary.supplier_payments_bank + summary.expenses_bank)}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums text-rose-700">
                       -
                       {formatInr(
@@ -885,7 +914,10 @@ export function CashbookView({
                     min="0"
                     disabled={!canSubmitClose}
                     value={openingCashInput}
-                    onChange={(e) => setOpeningCashInput(e.target.value)}
+                    onChange={(e) => {
+                      setOpeningCashEdited(true);
+                      setOpeningCashDraft(e.target.value);
+                    }}
                   />
                 </div>
 
@@ -900,7 +932,10 @@ export function CashbookView({
                     min="0"
                     disabled={!canSubmitClose}
                     value={physicalCashInput}
-                    onChange={(e) => setPhysicalCashInput(e.target.value)}
+                    onChange={(e) => {
+                      setPhysicalCashEdited(true);
+                      setPhysicalCashDraft(e.target.value);
+                    }}
                     required
                   />
                 </div>
@@ -930,7 +965,10 @@ export function CashbookView({
                     placeholder="Cash handover / variance explanation..."
                     disabled={!canSubmitClose}
                     value={closingNotes}
-                    onChange={(e) => setClosingNotes(e.target.value)}
+                    onChange={(e) => {
+                      setClosingNotesEdited(true);
+                      setClosingNotesDraft(e.target.value);
+                    }}
                   />
                 </div>
 
@@ -975,7 +1013,7 @@ export function CashbookView({
                       <TableHead>Date</TableHead>
                       <TableHead className="text-right">Opening</TableHead>
                       <TableHead className="text-right">Cash Sales</TableHead>
-                      <TableHead className="text-right">UPI + Card</TableHead>
+                      <TableHead className="text-right">Digital Sales</TableHead>
                       <TableHead className="text-right">Expected</TableHead>
                       <TableHead className="text-right">Counted</TableHead>
                       <TableHead className="text-right">Variance</TableHead>
@@ -998,7 +1036,7 @@ export function CashbookView({
                           {formatInr(c.cash_sales)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {formatInr(c.upi_sales + c.card_sales)}
+                          {formatInr(c.upi_sales + c.card_sales + c.bank_sales)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {formatInr(c.expected_closing_cash)}

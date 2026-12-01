@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { CsvDownloadButton } from "@/components/dashboard/products/csv-download-button";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { getProductsForExport } from "@/lib/dashboard/product-queries";
+import { getCurrentProfile } from "@/lib/supabase/profile";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -19,6 +21,8 @@ export const metadata: Metadata = {
 };
 
 async function ExportContent() {
+  const profile = await getCurrentProfile();
+  if (!profile) redirect("/login");
   const products = await getProductsForExport();
   return (
     <div className="space-y-4">

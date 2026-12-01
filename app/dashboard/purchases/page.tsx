@@ -12,7 +12,7 @@ import {
   getPurchases,
 } from "@/lib/dashboard/purchase-queries";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { cn } from "@/lib/utils";
+import { cn, todayIstIso } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Purchases",
@@ -42,7 +42,7 @@ async function PurchasesContent({
     getOpenPurchases(),
   ]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayIstIso();
 
   return (
     <div className="space-y-4">
