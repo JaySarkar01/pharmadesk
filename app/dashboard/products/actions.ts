@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { createClient } from "@/lib/supabase/server";
-import { type ProductInput, productSchema } from "@/lib/validations/product";
+import {
+  normalizeSaltName,
+  normalizeSaltStrength,
+  parseCompositionToSalts,
+  type ProductInput,
+  productSchema,
+} from "@/lib/validations/product";
 
 export interface ProductActionResult {
   ok: boolean;
@@ -15,6 +21,114 @@ export interface ProductActionResult {
 
 function canManageCatalog(role: string): boolean {
   return role === "owner" || role === "pharmacist";
+}
+
+async function saveProductSalts(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  storeId: string,
+  productId: string,
+  rawSalts: Array<{ name: string; strength?: string }>
+): Promise<string | null> {
+  const cleaned: Array<{ name: string; norm: string; strength: string }> = [];
+  const seen = new Set<string>();
+
+  for (const item of rawSalts) {
+    const name = item.name.trim().replace(/\s+/g, " ");
+    if (!name) continue;
+    const norm = normalizeSaltName(name);
+    if (seen.has(norm)) {
+      return `Duplicate salt "${name}" in composition.`;
+    }
+    seen.add(norm);
+    cleaned.push({
+      name,
+      norm,
+      strength: normalizeSaltStrength(item.strength ?? ""),
+    });
+  }
+
+  // Delete existing mappings first (RLS ensures owner/pharmacist in active store)
+  const { error: delErr } = await supabase
+    .from("product_salts")
+    .delete()
+    .eq("product_id", productId)
+    .eq("store_id", storeId);
+
+  if (delErr) {
+    return `Failed clearing previous salts: ${delErr.message}`;
+  }
+
+  if (cleaned.length === 0) {
+    return null;
+  }
+
+  const norms = cleaned.map((c) => c.norm);
+  const { data: existingSalts, error: selectErr } = await supabase
+    .from("salts")
+    .select("id, normalized_name")
+    .in("normalized_name", norms);
+
+  if (selectErr) {
+    return `Failed loading salts catalog: ${selectErr.message}`;
+  }
+
+  const saltIdByNorm = new Map<string, string>(
+    (existingSalts ?? []).map((s) => [String(s.normalized_name), String(s.id)])
+  );
+
+  const missing = cleaned.filter((c) => !saltIdByNorm.has(c.norm));
+  if (missing.length > 0) {
+    const { data: insertedSalts, error: insErr } = await supabase
+      .from("salts")
+      .insert(missing.map((m) => ({ name: m.name })))
+      .select("id, normalized_name");
+
+    if (insErr) {
+      // Handle race condition if another user inserted the same salt concurrently
+      if (insErr.code === "23505") {
+        const { data: refetch, error: refetchErr } = await supabase
+          .from("salts")
+          .select("id, normalized_name")
+          .in("normalized_name", norms);
+        if (refetchErr) {
+          return `Failed resolving salt names: ${refetchErr.message}`;
+        }
+        for (const s of refetch ?? []) {
+          saltIdByNorm.set(String(s.normalized_name), String(s.id));
+        }
+      } else {
+        return `Failed saving salt definitions: ${insErr.message}`;
+      }
+    } else {
+      for (const s of insertedSalts ?? []) {
+        saltIdByNorm.set(String(s.normalized_name), String(s.id));
+      }
+    }
+  }
+
+  const rowsToInsert = cleaned.map((c, idx) => {
+    const saltId = saltIdByNorm.get(c.norm);
+    if (!saltId) {
+      throw new Error(`Unable to resolve salt ID for "${c.name}"`);
+    }
+    return {
+      store_id: storeId,
+      product_id: productId,
+      salt_id: saltId,
+      strength: c.strength,
+      sort_order: idx,
+    };
+  });
+
+  const { error: linkErr } = await supabase
+    .from("product_salts")
+    .insert(rowsToInsert);
+
+  if (linkErr) {
+    return `Failed saving product salt composition: ${linkErr.message}`;
+  }
+
+  return null;
 }
 
 export async function createProductAction(
@@ -39,19 +153,41 @@ export async function createProductAction(
     };
   }
 
+  const { salts, ...productFields } = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.from("products").insert({
-    store_id: profile.store_id,
-    ...parsed.data,
-  });
+  const { data: created, error } = await supabase
+    .from("products")
+    .insert({
+      store_id: profile.store_id,
+      ...productFields,
+    })
+    .select("id")
+    .single();
 
-  if (error) {
-    return { ok: false, error: `Failed to add product: ${error.message}` };
+  if (error || !created) {
+    return {
+      ok: false,
+      error: `Failed to add product: ${error?.message ?? "Unknown error"}`,
+    };
+  }
+
+  if (salts !== undefined) {
+    const saltErr = await saveProductSalts(
+      supabase,
+      profile.store_id,
+      String(created.id),
+      salts
+    );
+    if (saltErr) {
+      return { ok: false, error: saltErr };
+    }
   }
 
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/salt-search");
+  revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard");
-  return { ok: true, message: `"${parsed.data.name}" added.` };
+  return { ok: true, message: `"${productFields.name}" added.` };
 }
 
 export async function updateProductAction(
@@ -77,10 +213,11 @@ export async function updateProductAction(
     };
   }
 
+  const { salts, ...productFields } = parsed.data;
   const supabase = await createClient();
   const { error } = await supabase
     .from("products")
-    .update(parsed.data)
+    .update(productFields)
     .eq("id", id)
     .eq("store_id", profile.store_id);
 
@@ -88,9 +225,23 @@ export async function updateProductAction(
     return { ok: false, error: `Failed to update product: ${error.message}` };
   }
 
+  const targetSalts =
+    salts !== undefined ? salts : parseCompositionToSalts(productFields.composition);
+  const saltErr = await saveProductSalts(
+    supabase,
+    profile.store_id,
+    id,
+    targetSalts
+  );
+  if (saltErr) {
+    return { ok: false, error: saltErr };
+  }
+
   revalidatePath("/dashboard/products");
   revalidatePath(`/dashboard/products/${id}/edit`);
-  return { ok: true, message: `"${parsed.data.name}" updated.` };
+  revalidatePath("/dashboard/salt-search");
+  revalidatePath("/dashboard/billing");
+  return { ok: true, message: `"${productFields.name}" updated.` };
 }
 
 export async function deleteProductAction(
@@ -116,6 +267,8 @@ export async function deleteProductAction(
   }
 
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/salt-search");
+  revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard");
   return { ok: true, message: "Product deleted." };
 }
@@ -141,15 +294,19 @@ export async function importProductsAction(
     return { ok: false, error: "Maximum 2,000 products per CSV import." };
   }
 
-  const validRows: Array<ProductInput & { store_id: string }> = [];
+  const validRows: Array<
+    Omit<ProductInput, "salts"> & { store_id: string }
+  > = [];
   let skippedCount = 0;
 
   for (const row of rows) {
     const parsed = productSchema.safeParse(row);
     if (parsed.success) {
+      const { salts: _salts, ...fields } = parsed.data;
+      void _salts;
       validRows.push({
         store_id: profile.store_id,
-        ...parsed.data,
+        ...fields,
       });
     } else {
       skippedCount++;
@@ -183,6 +340,8 @@ export async function importProductsAction(
   }
 
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/salt-search");
+  revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard");
   return {
     ok: true,

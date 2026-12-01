@@ -41,6 +41,102 @@ export const SCHEDULE_LABELS: Record<ProductSchedule, string> = {
   X: "Schedule X (Narcotic/Psychotropic)",
 };
 
+export const productSaltSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Salt name is required")
+    .max(120, "Salt name must be under 120 characters"),
+  strength: z
+    .string()
+    .trim()
+    .max(40, "Strength must be under 40 characters")
+    .default(""),
+});
+
+export type ProductSaltInput = z.input<typeof productSaltSchema>;
+
+const STRENGTH_REGEX =
+  /([0-9]+(?:\.[0-9]+)?\s*(?:mcg|µg|ug|mg|gm|ml|iu|g|l|%)(?:\s*\/\s*[0-9]*(?:\.[0-9]+)?\s*(?:ml|g|l))?)/i;
+
+const STRIP_QUALIFIERS_REGEX =
+  /(\b(?:IP|BP|USP|NF|SR|ER|CR|DR|XR|MR|PR|LA|MD|DT|Gastro-Resistant|Sustained-Release|Extended-Release)\b|w\/w|w\/v|v\/v)/gi;
+
+export function normalizeSaltStrength(rawStrength: string): string {
+  return rawStrength
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/\s+(mcg|µg|ug|mg|gm|ml|g|l|%)/gi, "$1");
+}
+
+export function normalizeSaltName(rawName: string): string {
+  return rawName.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function normalizeStrengthKey(rawStrength: string): string {
+  return rawStrength.trim().replace(/\s+/g, "").toLowerCase();
+}
+
+/**
+ * Mirrors private.parse_composition_parts() in Postgres so live form parsing
+ * matches database backfill behavior.
+ */
+export function parseCompositionToSalts(
+  composition: string
+): Array<{ name: string; strength: string }> {
+  const trimmed = composition.trim();
+  if (!trimmed) return [];
+
+  const tokens = trimmed
+    .split(/\s*\+\s*/)
+    .map((t) => t.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+
+  const hasVitaminWord = /\bVitamin\b/i.test(trimmed);
+  const seen = new Set<string>();
+  const results: Array<{ name: string; strength: string }> = [];
+
+  for (const tok of tokens) {
+    const match = tok.match(STRENGTH_REGEX);
+    const strength = match?.[1] ? normalizeSaltStrength(match[1]) : "";
+    const withoutStrength = match
+      ? tok.replace(STRENGTH_REGEX, " ")
+      : tok;
+
+    let name = withoutStrength
+      .replace(STRIP_QUALIFIERS_REGEX, " ")
+      .replace(/\s+/g, " ")
+      .replace(/^[ ,\-/+]+|[ ,\-/+]+$/g, "")
+      .trim();
+
+    if (/^B[0-9]+$/i.test(name) && hasVitaminWord) {
+      name = `Vitamin ${name.toUpperCase()}`;
+    }
+
+    if (!name) continue;
+    const key = normalizeSaltName(name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push({ name, strength });
+  }
+
+  return results;
+}
+
+export function formatSaltsToComposition(
+  salts: Array<{ name: string; strength?: string }>
+): string {
+  return salts
+    .map((s) => {
+      const name = s.name.trim().replace(/\s+/g, " ");
+      const strength = normalizeSaltStrength(s.strength ?? "");
+      if (!name) return "";
+      return strength ? `${name} ${strength}` : name;
+    })
+    .filter(Boolean)
+    .join(" + ");
+}
+
 export const productSchema = z.object({
   name: z
     .string()
@@ -55,6 +151,7 @@ export const productSchema = z.object({
     .string()
     .trim()
     .max(300, "Salt / composition must be under 300 characters"),
+  salts: z.array(productSaltSchema).optional(),
   hsn_code: z
     .string()
     .trim()

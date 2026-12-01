@@ -12,7 +12,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getProductById } from "@/lib/dashboard/product-queries";
+import {
+  getAllSalts,
+  getProductById,
+  getProductSalts,
+} from "@/lib/dashboard/product-queries";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { cn } from "@/lib/utils";
 
@@ -31,12 +35,22 @@ async function EditProductContent({
     redirect("/dashboard/products");
   }
 
-  const product = await getProductById(id);
+  const [product, initialSalts, availableSalts] = await Promise.all([
+    getProductById(id),
+    getProductSalts(id),
+    getAllSalts(),
+  ]);
   if (!product) {
     notFound();
   }
 
-  return <ProductForm product={product} />;
+  return (
+    <ProductForm
+      product={product}
+      initialSalts={initialSalts}
+      availableSalts={availableSalts}
+    />
+  );
 }
 
 export default function EditProductPage(props: {

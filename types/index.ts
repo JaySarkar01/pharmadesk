@@ -36,6 +36,43 @@ export interface Product {
   updated_at: string;
 }
 
+export interface Salt {
+  id: string;
+  name: string;
+  normalized_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductSaltItem {
+  id?: string;
+  salt_id?: string;
+  name: string;
+  strength: string;
+  normalized_strength?: string;
+  sort_order: number;
+}
+
+export interface ProductAlternative {
+  id: string;
+  name: string;
+  company: string;
+  composition: string;
+  pack_size: number;
+  unit: ProductUnit;
+  hsn_code: string;
+  gst_percent: number;
+  rack: string;
+  schedule: ProductSchedule;
+  mrp: number | null;
+  purchase_rate: number | null;
+  price_per_tablet: number | null;
+  total_available_stock: number;
+  nearest_expiry: string | null;
+  margin_percent: number | null;
+  is_in_stock: boolean;
+}
+
 export type BalanceType = "credit" | "debit";
 export type PartyType = "supplier" | "customer";
 

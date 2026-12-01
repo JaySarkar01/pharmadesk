@@ -3,6 +3,7 @@ import type { UserRole } from "@/types";
 export type SidebarIconKey =
   | "dashboard"
   | "products"
+  | "salts"
   | "suppliers"
   | "customers"
   | "doctors"
@@ -47,6 +48,12 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
         label: "Products",
         href: "/dashboard/products",
         icon: "products",
+        roles: ["owner", "pharmacist", "cashier"],
+      },
+      {
+        label: "Salt Search",
+        href: "/dashboard/salt-search",
+        icon: "salts",
         roles: ["owner", "pharmacist", "cashier"],
       },
       {

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Boxes,
   FileSpreadsheet,
+  FlaskConical,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -37,6 +38,7 @@ const ICONS: Record<SidebarIconKey, React.ComponentType<{ className?: string }>>
   {
     dashboard: LayoutDashboard,
     products: Package,
+    salts: FlaskConical,
     suppliers: Truck,
     customers: Users,
     doctors: Stethoscope,

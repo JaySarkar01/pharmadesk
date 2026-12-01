@@ -11,6 +11,7 @@
     "test:billing": "node scripts/test-billing-rpc.mjs",
     "test:returns": "node scripts/test-returns-rpc.mjs",
     "test:cashbook": "node scripts/test-cashbook-reports-rpc.mjs",
+    "test:alternatives": "node scripts/test-alternatives-rpc.mjs",
     "admin:hash": "node scripts/hash-admin-password.mjs",
     "seed:products": "node scripts/seed-products.mjs"
   },

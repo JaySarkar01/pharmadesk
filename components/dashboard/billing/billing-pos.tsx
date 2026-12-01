@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowRightLeft,
   CheckCircle2,
   FileText,
   Loader2,
@@ -17,7 +18,9 @@ import {
 import {
   amendBillAction,
   createBillAction,
+  getAlternativesForBillingAction,
 } from "@/app/dashboard/billing/actions";
+import { AlternativesPanel } from "@/components/dashboard/billing/alternatives-panel";
 import { BillsTable } from "@/components/dashboard/billing/bills-table";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -45,7 +48,7 @@ import {
   previewLineFefo,
 } from "@/lib/validations/billing";
 import { round2 } from "@/lib/validations/purchase";
-import type { SalePaymentMode } from "@/types";
+import type { ProductAlternative, SalePaymentMode } from "@/types";
 
 interface CartLine {
   rowId: string;
@@ -75,10 +78,16 @@ export function BillingPos({
   amendSeed?: AmendSeedData | null;
 }) {
   const router = useRouter();
-  const productMap = useMemo(
-    () => new Map(products.map((p) => [p.id, p])),
-    [products]
-  );
+  const [extraProducts, setExtraProducts] = useState<
+    Record<string, BillingProductOption>
+  >({});
+  const productMap = useMemo(() => {
+    const map = new Map(products.map((p) => [p.id, p]));
+    for (const [id, extra] of Object.entries(extraProducts)) {
+      if (!map.has(id)) map.set(id, extra);
+    }
+    return map;
+  }, [products, extraProducts]);
 
   // Form state (seeded when amending)
   const [customerId, setCustomerId] = useState<string>(
@@ -103,6 +112,19 @@ export function BillingPos({
         }))
       : []
   );
+
+  // Highlighted row & F4 Same-Salt Alternatives side panel state
+  const [highlightedRowId, setHighlightedRowId] = useState<string | null>(() =>
+    amendSeed && amendSeed.items.length > 0
+      ? `amend-0-${amendSeed.items[0].product_id}`
+      : null
+  );
+  const [altPanelOpen, setAltPanelOpen] = useState(false);
+  const [altTargetRowId, setAltTargetRowId] = useState<string | null>(null);
+  const [altLoading, setAltLoading] = useState(false);
+  const [altError, setAltError] = useState<string | null>(null);
+  const [alternatives, setAlternatives] = useState<ProductAlternative[]>([]);
+  const [selectedAltIdx, setSelectedAltIdx] = useState(0);
 
   // Manual override tracking for Cash Received (preserve partial payments when amending)
   const [cashEditedManually, setCashEditedManually] = useState<boolean>(
@@ -194,6 +216,45 @@ export function BillingPos({
 
   const balanceDiff = round2(effectiveCashReceived - summary.billTotal);
 
+  const activeRowId = useMemo(() => {
+    if (cart.length === 0) return null;
+    if (highlightedRowId && cart.some((r) => r.rowId === highlightedRowId)) {
+      return highlightedRowId;
+    }
+    return cart[cart.length - 1]?.rowId ?? null;
+  }, [cart, highlightedRowId]);
+
+  const altSourceContext = useMemo(() => {
+    const targetId = altTargetRowId ?? activeRowId;
+    if (!targetId) {
+      return {
+        product: null,
+        pricePerTablet: null,
+        neededUnits: 0,
+      };
+    }
+    const idx = cart.findIndex((c) => c.rowId === targetId);
+    if (idx === -1) {
+      return { product: null, pricePerTablet: null, neededUnits: 0 };
+    }
+    const line = cart[idx];
+    const prod = productMap.get(line.productId) ?? null;
+    const prev = linePreviews[idx];
+    const mrp = prev?.displayMrp ?? prod?.batches[0]?.mrp ?? 0;
+    const pricePerTablet =
+      prod && prod.pack_size > 0 && mrp > 0
+        ? round2(mrp / prod.pack_size)
+        : null;
+    const neededUnits = prod
+      ? line.strips * prod.pack_size + line.tabs
+      : 0;
+    return {
+      product: prod,
+      pricePerTablet,
+      neededUnits,
+    };
+  }, [activeRowId, altTargetRowId, cart, linePreviews, productMap]);
+
   // Focus Strip input after adding a new row
   useEffect(() => {
     const targetId = pendingFocusRowIdRef.current;
@@ -221,6 +282,7 @@ export function BillingPos({
             c.rowId === existing.rowId ? { ...c, strips: c.strips + 1 } : c
           )
         );
+        setHighlightedRowId(existing.rowId);
         pendingFocusRowIdRef.current = existing.rowId;
       } else {
         rowCounterRef.current += 1;
@@ -229,6 +291,7 @@ export function BillingPos({
           ...prev,
           { rowId: newRowId, productId: prod.id, strips: 1, tabs: 0 },
         ]);
+        setHighlightedRowId(newRowId);
         pendingFocusRowIdRef.current = newRowId;
       }
       setSearchTerm("");
@@ -236,6 +299,120 @@ export function BillingPos({
       setHighlightedIdx(0);
     },
     [cart]
+  );
+
+  const openAlternativesForRow = useCallback(
+    async (rowId?: string | null) => {
+      const resolvedRowId = rowId ?? activeRowId;
+      if (!resolvedRowId) {
+        setError(
+          "Add or highlight a cart row first, then press F4 for same-salt alternatives."
+        );
+        return;
+      }
+      const line = cart.find((c) => c.rowId === resolvedRowId);
+      if (!line) return;
+
+      setError(null);
+      setAltError(null);
+      setHighlightedRowId(resolvedRowId);
+      setAltTargetRowId(resolvedRowId);
+      setAltPanelOpen(true);
+      setAltLoading(true);
+      setAlternatives([]);
+      setSelectedAltIdx(0);
+
+      const res = await getAlternativesForBillingAction(line.productId);
+      setAltLoading(false);
+
+      if (!res.ok) {
+        setAltError(res.error ?? "Failed loading alternatives.");
+        return;
+      }
+
+      if (res.billingOptions.length > 0) {
+        setExtraProducts((prev) => {
+          const next = { ...prev };
+          for (const opt of res.billingOptions) {
+            next[opt.id] = opt;
+          }
+          return next;
+        });
+      }
+
+      setAlternatives(res.alternatives);
+      setSelectedAltIdx(0);
+    },
+    [activeRowId, cart]
+  );
+
+  const closeAlternativesPanel = useCallback(() => {
+    const returnRowId = altTargetRowId ?? activeRowId;
+    setAltPanelOpen(false);
+    setAltError(null);
+    setTimeout(() => {
+      if (returnRowId && stripInputRefs.current[returnRowId]) {
+        stripInputRefs.current[returnRowId]?.focus();
+        stripInputRefs.current[returnRowId]?.select();
+      } else {
+        searchInputRef.current?.focus();
+      }
+    }, 0);
+  }, [activeRowId, altTargetRowId]);
+
+  const handleReplaceWithAlternative = useCallback(
+    (alt: ProductAlternative) => {
+      const targetRowId = altTargetRowId ?? activeRowId;
+      if (!targetRowId) return;
+
+      if (alt.total_available_stock <= 0) {
+        setAltError(
+          `"${alt.name}" has 0 non-expired units in stock. Select an in-stock alternative.`
+        );
+        return;
+      }
+
+      const targetLine = cart.find((r) => r.rowId === targetRowId);
+      if (!targetLine) {
+        setAltPanelOpen(false);
+        return;
+      }
+
+      const duplicateRow = cart.find(
+        (r) => r.rowId !== targetRowId && r.productId === alt.id
+      );
+
+      let nextFocusRowId = targetRowId;
+      if (duplicateRow) {
+        setCart((prev) =>
+          prev
+            .map((r) =>
+              r.rowId === duplicateRow.rowId
+                ? {
+                    ...r,
+                    strips: r.strips + targetLine.strips,
+                    tabs: r.tabs + targetLine.tabs,
+                  }
+                : r
+            )
+            .filter((r) => r.rowId !== targetRowId)
+        );
+        nextFocusRowId = duplicateRow.rowId;
+      } else {
+        setCart((prev) =>
+          prev.map((r) =>
+            r.rowId === targetRowId ? { ...r, productId: alt.id } : r
+          )
+        );
+      }
+
+      setError(null);
+      setAltError(null);
+      setHighlightedRowId(nextFocusRowId);
+      setAltPanelOpen(false);
+      pendingFocusRowIdRef.current = nextFocusRowId;
+    },
+    [activeRowId, altTargetRowId, cart]
   );
 
   const handleNewBill = useCallback(() => {
@@ -249,6 +426,8 @@ export function BillingPos({
     setDiscountPercent(0);
     setNotes("");
     setCart([]);
+    setHighlightedRowId(null);
+    setAltPanelOpen(false);
     setCashEditedManually(false);
     setCashReceivedInput(0);
     setError(null);
@@ -372,13 +551,52 @@ export function BillingPos({
     [lastSaved, recentBills]
   );
 
-  // Global F-keys: F2 Save, F4 New, F8 Print 80mm, F9 Print A4
+  // Global F-keys: F2 Save, F4 Same-Salt Alternatives, F6 New Bill, F8 Print 80mm, F9 Print A4
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (altPanelOpen) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          e.stopPropagation();
+          setSelectedAltIdx((prev) =>
+            alternatives.length === 0 ? 0 : (prev + 1) % alternatives.length
+          );
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          e.stopPropagation();
+          setSelectedAltIdx((prev) =>
+            alternatives.length === 0
+              ? 0
+              : (prev - 1 + alternatives.length) % alternatives.length
+          );
+          return;
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          const chosen = alternatives[selectedAltIdx];
+          if (chosen) {
+            handleReplaceWithAlternative(chosen);
+          }
+          return;
+        }
+        if (e.key === "Escape" || e.key === "F4") {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAlternativesPanel();
+          return;
+        }
+      }
+
       if (e.key === "F2") {
         e.preventDefault();
         void handleSaveBill();
       } else if (e.key === "F4") {
+        e.preventDefault();
+        void openAlternativesForRow();
+      } else if (e.key === "F6") {
         e.preventDefault();
         handleNewBill();
       } else if (e.key === "F8") {
@@ -389,9 +607,19 @@ export function BillingPos({
         handlePrint("a4");
       }
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleNewBill, handlePrint, handleSaveBill]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [
+    altPanelOpen,
+    alternatives,
+    closeAlternativesPanel,
+    handleNewBill,
+    handlePrint,
+    handleReplaceWithAlternative,
+    handleSaveBill,
+    openAlternativesForRow,
+    selectedAltIdx,
+  ]);
 
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "ArrowDown") {
@@ -455,6 +683,18 @@ export function BillingPos({
           </span>
           <span>
             <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+              F4
+            </kbd>{" "}
+            Alternatives
+          </span>
+          <span>
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+              F6
+            </kbd>{" "}
+            New Bill
+          </span>
+          <span>
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
               F8
             </kbd>{" "}
             Print 80mm
@@ -464,12 +704,6 @@ export function BillingPos({
               F9
             </kbd>{" "}
             Print A4
-          </span>
-          <span>
-            <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-              F4
-            </kbd>{" "}
-            New Bill
           </span>
         </div>
 
@@ -761,9 +995,18 @@ export function BillingPos({
                 const prod = productMap.get(line.productId);
                 const prev = linePreviews[index];
                 if (!prod || !prev) return null;
+                const isRowActive = line.rowId === activeRowId;
 
                 return (
-                  <TableRow key={line.rowId}>
+                  <TableRow
+                    key={line.rowId}
+                    onClick={() => setHighlightedRowId(line.rowId)}
+                    className={cn(
+                      "cursor-pointer transition-colors",
+                      isRowActive &&
+                        "bg-emerald-50/50 ring-1 ring-inset ring-emerald-200"
+                    )}
+                  >
                     <TableCell>
                       <div className="flex items-center gap-1.5">
                         <span className="font-medium text-foreground">
@@ -816,7 +1059,10 @@ export function BillingPos({
                         type="number"
                         min={0}
                         value={line.strips}
-                        onFocus={(e) => e.currentTarget.select()}
+                        onFocus={(e) => {
+                          setHighlightedRowId(line.rowId);
+                          e.currentTarget.select();
+                        }}
                         onKeyDown={handleQuantityKeyDown}
                         onChange={(e) => {
                           const val = Math.max(
@@ -839,7 +1085,10 @@ export function BillingPos({
                         type="number"
                         min={0}
                         value={line.tabs}
-                        onFocus={(e) => e.currentTarget.select()}
+                        onFocus={(e) => {
+                          setHighlightedRowId(line.rowId);
+                          e.currentTarget.select();
+                        }}
                         onKeyDown={handleQuantityKeyDown}
                         onChange={(e) => {
                           const val = Math.max(
@@ -866,21 +1115,39 @@ export function BillingPos({
                     </TableCell>
 
                     <TableCell className="text-right">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        tabIndex={-1}
-                        className="text-destructive hover:text-destructive"
-                        onClick={() =>
-                          setCart((rows) =>
-                            rows.filter((r) => r.rowId !== line.rowId)
-                          )
-                        }
-                        title="Remove row"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          tabIndex={-1}
+                          className="h-7 gap-1 px-1.5 text-[11px] text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void openAlternativesForRow(line.rowId);
+                          }}
+                          title="Same-salt alternatives (F4)"
+                        >
+                          <ArrowRightLeft className="size-3" />
+                          <span className="hidden sm:inline">Alt</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          tabIndex={-1}
+                          className="text-destructive hover:text-destructive"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCart((rows) =>
+                              rows.filter((r) => r.rowId !== line.rowId)
+                            );
+                          }}
+                          title="Remove row"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -942,12 +1209,23 @@ export function BillingPos({
 
             <Button
               type="button"
+              variant="outline"
+              disabled={cart.length === 0}
+              onClick={() => void openAlternativesForRow()}
+              className="gap-1.5"
+            >
+              <ArrowRightLeft className="size-4" />
+              Alternatives (F4)
+            </Button>
+
+            <Button
+              type="button"
               variant="ghost"
               onClick={handleNewBill}
               className="gap-1.5"
             >
               <RotateCcw className="size-4" />
-              New Bill (F4)
+              New Bill (F6)
             </Button>
           </div>
         </div>
@@ -1052,6 +1330,21 @@ export function BillingPos({
         </div>
         <BillsTable bills={recentBills} compact />
       </div>
+
+      {/* Same-Salt Alternatives Side Panel (F4) */}
+      <AlternativesPanel
+        open={altPanelOpen}
+        sourceProduct={altSourceContext.product}
+        sourcePricePerTablet={altSourceContext.pricePerTablet}
+        sourceNeededUnits={altSourceContext.neededUnits}
+        alternatives={alternatives}
+        loading={altLoading}
+        error={altError}
+        selectedIndex={selectedAltIdx}
+        onSelectIndex={setSelectedAltIdx}
+        onReplace={handleReplaceWithAlternative}
+        onClose={closeAlternativesPanel}
+      />
     </div>
   );
 }

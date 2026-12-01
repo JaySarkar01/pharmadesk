@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getAllSalts } from "@/lib/dashboard/product-queries";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { cn } from "@/lib/utils";
 
@@ -20,13 +21,16 @@ export const metadata: Metadata = {
 };
 
 async function NewProductGuard() {
-  const profile = await getCurrentProfile();
+  const [profile, availableSalts] = await Promise.all([
+    getCurrentProfile(),
+    getAllSalts(),
+  ]);
   if (!profile) redirect("/login");
   if (profile.role !== "owner" && profile.role !== "pharmacist") {
     redirect("/dashboard/products");
   }
 
-  return <ProductForm />;
+  return <ProductForm availableSalts={availableSalts} />;
 }
 
 export default function NewProductPage() {
